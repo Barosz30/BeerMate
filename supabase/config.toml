@@ -1,0 +1,11 @@
+# Supabase local development (optional)
+# Run: npx supabase start
+
+[project]
+id = "beermate"
+
+[api]
+enabled = true
+
+[db]
+major_version = 15

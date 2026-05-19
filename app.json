@@ -1,0 +1,70 @@
+{
+  "expo": {
+    "name": "BeerMate",
+    "slug": "beermate",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "beermate",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/images/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#1a1208"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.beermate.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "BeerMate potrzebuje lokalizacji, aby pokazać osoby w Twojej okolicy gotowe na piwo.",
+        "NSPhotoLibraryUsageDescription": "BeerMate potrzebuje dostępu do zdjęć, aby ustawić zdjęcie profilowe.",
+        "NSCameraUsageDescription": "BeerMate potrzebuje aparatu, aby zrobić zdjęcie profilowe."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#1a1208"
+      },
+      "package": "com.beermate.app",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "BeerMate potrzebuje lokalizacji, aby znaleźć kolegów do piwa w Twojej okolicy."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "BeerMate potrzebuje dostępu do zdjęć na zdjęcie profilowe."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "beermate-placeholder"
+      }
+    }
+  }
+}
