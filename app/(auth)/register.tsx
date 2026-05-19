@@ -3,9 +3,16 @@ import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 
 import { Button } from '@/src/components/ui/Button';
+import { Checkbox } from '@/src/components/ui/Checkbox';
+import { DateInput } from '@/src/components/ui/DateInput';
 import { Input } from '@/src/components/ui/Input';
-import { isAdult } from '@/src/lib/utils';
+import { isSignUpPendingEmailConfirmation } from '@/src/lib/auth';
 import { supabase } from '@/src/lib/supabase';
+import { getSignUpAlert, isAdult, isSignUpEmailTaken } from '@/src/lib/utils';
+import {
+  DISPLAY_NAME_MAX_LENGTH,
+  validateRegistrationForm,
+} from '@/src/lib/validation';
 
 export default function RegisterScreen() {
   const [email, setEmail] = useState('');
@@ -13,62 +20,72 @@ export default function RegisterScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [birthDate, setBirthDate] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const handleRegister = async () => {
-    if (!email.trim() || !password || !displayName.trim() || !birthDate) {
-      Alert.alert('Błąd', 'Wypełnij wszystkie pola.');
-      return;
-    }
+    const validation = validateRegistrationForm({
+      email,
+      password,
+      confirmPassword,
+      displayName,
+      birthDate,
+      acceptedTerms,
+      acceptedPrivacy,
+    });
 
-    if (password !== confirmPassword) {
-      Alert.alert('Błąd', 'Hasła nie są identyczne.');
-      return;
-    }
-
-    if (password.length < 6) {
-      Alert.alert('Błąd', 'Hasło musi mieć co najmniej 6 znaków.');
+    if (!validation.valid) {
+      Alert.alert(validation.title, validation.message);
       return;
     }
 
     if (!isAdult(birthDate)) {
-      Alert.alert('Błąd', 'Musisz mieć ukończone 18 lat.');
+      Alert.alert('Wiek', 'BeerMate jest tylko dla osób pełnoletnich (18+).');
       return;
     }
 
     setLoading(true);
-    const { data, error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        data: {
-          display_name: displayName.trim(),
-          birth_date: birthDate,
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: {
+            display_name: displayName.trim(),
+            birth_date: birthDate,
+          },
         },
-      },
-    });
-    setLoading(false);
+      });
 
-    if (error) {
-      Alert.alert('Rejestracja nieudana', error.message);
-      return;
+      if (error || isSignUpEmailTaken(data, error)) {
+        const { title, message } = getSignUpAlert(data, error);
+        Alert.alert(title, message);
+        return;
+      }
+
+      if (isSignUpPendingEmailConfirmation(data)) {
+        Alert.alert(
+          'Potwierdź email',
+          'Wysłaliśmy link aktywacyjny na Twój adres. Kliknij go, a następnie zaloguj się.',
+          [{ text: 'OK', onPress: () => router.replace('/(auth)/login') }]
+        );
+        return;
+      }
+
+      Alert.alert(
+        'Konto utworzone',
+        'Uzupełnij profil i włącz lokalizację, aby zacząć odkrywać.',
+        [{ text: 'OK', onPress: () => router.replace('/(auth)/onboarding') }]
+      );
+    } catch {
+      Alert.alert(
+        'Rejestracja nieudana',
+        'Wystąpił nieoczekiwany błąd. Sprawdź połączenie i spróbuj ponownie.'
+      );
+    } finally {
+      setLoading(false);
     }
-
-    if (data.user) {
-      await supabase
-        .from('profiles')
-        .update({
-          display_name: displayName.trim(),
-          birth_date: birthDate,
-        })
-        .eq('id', data.user.id);
-    }
-
-    Alert.alert(
-      'Konto utworzone',
-      'Uzupełnij profil i włącz lokalizację, aby zacząć odkrywać.',
-      [{ text: 'OK', onPress: () => router.replace('/(auth)/onboarding') }]
-    );
   };
 
   return (
@@ -76,16 +93,26 @@ export default function RegisterScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       className="flex-1 bg-night-900"
     >
-      <ScrollView contentContainerClassName="flex-grow px-6 py-12">
+      <ScrollView
+        contentContainerClassName="flex-grow px-6 py-12"
+        keyboardShouldPersistTaps="handled"
+      >
         <Text className="text-3xl font-bold text-beer-400 mb-2">Dołącz do BeerMate</Text>
         <Text className="text-beer-300 mb-8">Tylko dla osób 18+</Text>
 
-        <Input label="Nick" value={displayName} onChangeText={setDisplayName} placeholder="Janek" />
         <Input
-          label="Data urodzenia (RRRR-MM-DD)"
+          label="Nick"
+          value={displayName}
+          onChangeText={setDisplayName}
+          placeholder="Janek"
+          maxLength={DISPLAY_NAME_MAX_LENGTH}
+          accessibilityLabel="Nick"
+        />
+        <DateInput
+          label="Data urodzenia (DD-MM-RRRR)"
           value={birthDate}
-          onChangeText={setBirthDate}
-          placeholder="1995-06-15"
+          onChange={setBirthDate}
+          placeholder="15-06-1995"
         />
         <Input
           label="Email"
@@ -93,14 +120,47 @@ export default function RegisterScreen() {
           onChangeText={setEmail}
           autoCapitalize="none"
           keyboardType="email-address"
+          accessibilityLabel="Email"
         />
-        <Input label="Hasło" value={password} onChangeText={setPassword} secureTextEntry />
+        <Input
+          label="Hasło"
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry
+          accessibilityLabel="Hasło"
+        />
         <Input
           label="Potwierdź hasło"
           value={confirmPassword}
           onChangeText={setConfirmPassword}
           secureTextEntry
+          accessibilityLabel="Potwierdzenie hasła"
         />
+
+        <View className="mb-4">
+          <Checkbox
+            checked={acceptedTerms}
+            onToggle={() => setAcceptedTerms((v) => !v)}
+            accessibilityLabel="Akceptuję regulamin"
+            label={
+              <Text className="text-beer-200">
+                Akceptuję <Text className="text-beer-400 font-semibold">regulamin</Text> BeerMate
+              </Text>
+            }
+          />
+          <Checkbox
+            checked={acceptedPrivacy}
+            onToggle={() => setAcceptedPrivacy((v) => !v)}
+            accessibilityLabel="Akceptuję politykę prywatności"
+            label={
+              <Text className="text-beer-200">
+                Akceptuję{' '}
+                <Text className="text-beer-400 font-semibold">politykę prywatności</Text> (RODO,
+                lokalizacja, zdjęcie profilowe)
+              </Text>
+            }
+          />
+        </View>
 
         <Button title="Zarejestruj się" onPress={handleRegister} loading={loading} />
 

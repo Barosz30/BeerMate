@@ -1,4 +1,3 @@
-import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Alert, ScrollView, Text, View } from 'react-native';
@@ -9,6 +8,7 @@ import { ReviewList } from '@/src/components/ReviewList';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { requestAndUpdateLocation } from '@/src/hooks/useLocation';
 import { useReviews } from '@/src/hooks/useReviews';
+import { pickAvatarImage, uploadAvatarImage } from '@/src/lib/avatar';
 import { getAvatarUrl } from '@/src/lib/utils';
 import { supabase } from '@/src/lib/supabase';
 
@@ -59,26 +59,11 @@ export default function ProfileScreen() {
   const changeAvatar = async () => {
     if (!user) return;
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
-
-    if (result.canceled || !result.assets[0]) return;
+    const uri = await pickAvatarImage();
+    if (!uri) return;
 
     try {
-      const response = await fetch(result.assets[0].uri);
-      const blob = await response.blob();
-      const path = `${user.id}/avatar.jpg`;
-
-      const { error: uploadError } = await supabase.storage
-        .from('avatars')
-        .upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
-
-      if (uploadError) throw uploadError;
-
+      const path = await uploadAvatarImage(user.id, uri);
       await supabase.from('profiles').update({ avatar_path: path }).eq('id', user.id);
       await refreshProfile();
     } catch (e) {

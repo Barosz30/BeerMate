@@ -27,6 +27,7 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#1a1208"
       },
+      "edgeToEdgeEnabled": true,
       "package": "com.beermate.app",
       "permissions": [
         "ACCESS_COARSE_LOCATION",
@@ -51,17 +52,31 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "BeerMate potrzebuje dostępu do zdjęć na zdjęcie profilowe."
+          "photosPermission": "BeerMate potrzebuje dostępu do zdjęć na zdjęcie profilowe.",
+          "colors": {
+            "cropToolbarColor": "#1a1208",
+            "cropToolbarIconColor": "#ffecc7",
+            "cropToolbarActionTextColor": "#f5b84a",
+            "cropBackButtonIconColor": "#ffecc7",
+            "cropBackgroundColor": "#1a1208"
+          },
+          "dark": {
+            "colors": {
+              "cropToolbarColor": "#1a1208",
+              "cropToolbarIconColor": "#ffecc7",
+              "cropToolbarActionTextColor": "#f5b84a",
+              "cropBackButtonIconColor": "#ffecc7",
+              "cropBackgroundColor": "#1a1208"
+            }
+          }
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true
     },
     "extra": {
-      "router": {
-        "origin": false
-      },
       "eas": {
         "projectId": "beermate-placeholder"
       }

@@ -4,7 +4,7 @@ Aplikacja React Native (Expo) do znajdowania kolegów na piwo w okolicy. Swipe j
 
 ## Stack
 
-- **Expo SDK 52** + **expo-router**
+- **Expo SDK 54** + **expo-router**
 - **Supabase** (Auth, Postgres + PostGIS, Realtime, Storage)
 - **NativeWind** (Tailwind)
 - **TanStack Query**
@@ -17,7 +17,11 @@ Aplikacja React Native (Expo) do znajdowania kolegów na piwo w okolicy. Swipe j
 2. W **SQL Editor** wklej i uruchom plik:
    `supabase/migrations/20250515000000_initial.sql`
 3. W **Authentication → Providers** włącz Email
-4. Skopiuj **Project URL** i **anon key**
+4. **Authentication → Email** — wybierz politykę potwierdzenia:
+   - **Confirm email włączone** (zalecane na produkcji): po rejestracji użytkownik dostaje link aktywacyjny i loguje się dopiero po kliknięciu. Aplikacja obsługuje ten flow (ekran „Potwierdź email” → login).
+   - **Confirm email wyłączone** (wygodniejsze na dev): po rejestracji od razu powstaje sesja i użytkownik przechodzi do onboardingu.
+5. Uruchom migracje z katalogu `supabase/migrations/` (w tym `20250519000000_registration_metadata.sql` po `initial.sql`)
+6. Skopiuj **Project URL** i **anon key**
 
 ### 2. Aplikacja
 
@@ -28,6 +32,7 @@ cp .env.example .env
 
 npm install
 npx expo start
+npm test
 ```
 
 ### 3. Test na urządzeniu
@@ -40,7 +45,7 @@ npx expo start
 
 | Funkcja | Opis |
 |---------|------|
-| Rejestracja / logowanie | Email + hasło, wiek 18+ |
+| Rejestracja / logowanie | Email + hasło (min. 8 znaków, litera + cyfra), wiek 18+, zgody RODO |
 | Onboarding | Avatar, bio, **wymagana lokalizacja** |
 | Discover | Swipe lewo/prawo, filtr po promieniu (PostGIS) |
 | Profil użytkownika | Opinie widoczne **przed** matchem |
@@ -65,7 +70,7 @@ src/
   components/  # UI, SwipeCard, ReviewList...
   contexts/    # Auth
   hooks/       # discover, matches, chat, reviews
-  lib/         # supabase client, utils
+  lib/         # supabase client, utils, validation, auth helpers
 supabase/
   migrations/  # Schema SQL
 ```

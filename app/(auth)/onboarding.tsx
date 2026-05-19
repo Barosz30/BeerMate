@@ -1,13 +1,17 @@
-import * as ImagePicker from 'expo-image-picker';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Linking, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, ScrollView, Text, View } from 'react-native';
 
 import { Button } from '@/src/components/ui/Button';
 import { Input } from '@/src/components/ui/Input';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { requestAndUpdateLocation } from '@/src/hooks/useLocation';
+import {
+  isRemoteAvatarUri,
+  pickAvatarImage,
+  uploadAvatarImage,
+} from '@/src/lib/avatar';
 import { getAvatarUrl } from '@/src/lib/utils';
 import { supabase } from '@/src/lib/supabase';
 
@@ -16,40 +20,61 @@ export default function OnboardingScreen() {
   const [bio, setBio] = useState(profile?.bio ?? '');
   const [avatarUri, setAvatarUri] = useState<string | null>(getAvatarUrl(profile?.avatar_path));
   const [loading, setLoading] = useState(false);
+  const [pickingImage, setPickingImage] = useState(false);
+  const [avatarFeedback, setAvatarFeedback] = useState<{
+    type: 'success' | 'error';
+    message: string;
+  } | null>(
+    getAvatarUrl(profile?.avatar_path)
+      ? { type: 'success', message: 'Zdjęcie profilowe jest ustawione.' }
+      : null
+  );
 
   const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
+    setPickingImage(true);
+    setAvatarFeedback(null);
 
-    if (!result.canceled && result.assets[0]) {
-      setAvatarUri(result.assets[0].uri);
+    try {
+      const uri = await pickAvatarImage();
+      if (uri) {
+        setAvatarUri(uri);
+        setAvatarFeedback({ type: 'success', message: 'Zdjęcie dodane — podgląd poniżej.' });
+      }
+    } catch (e) {
+      setAvatarFeedback({
+        type: 'error',
+        message: e instanceof Error ? e.message : 'Nie udało się dodać zdjęcia.',
+      });
+    } finally {
+      setPickingImage(false);
     }
   };
 
   const uploadAvatar = async (): Promise<string | null> => {
-    if (!avatarUri || !user || avatarUri.startsWith('http')) {
-      return profile?.avatar_path ?? null;
+    try {
+      if (!avatarUri || !user) {
+        return profile?.avatar_path ?? null;
+      }
+
+      if (isRemoteAvatarUri(avatarUri)) {
+        return profile?.avatar_path ?? null;
+      }
+
+      return await uploadAvatarImage(user.id, avatarUri);
+    } catch (e) {
+      throw new Error(
+        e instanceof Error ? e.message : 'Nie udało się wysłać zdjęcia na serwer.'
+      );
     }
-
-    const response = await fetch(avatarUri);
-    const blob = await response.blob();
-    const path = `${user.id}/avatar.jpg`;
-
-    const { error } = await supabase.storage.from('avatars').upload(path, blob, {
-      upsert: true,
-      contentType: 'image/jpeg',
-    });
-
-    if (error) throw error;
-    return path;
   };
 
   const handleComplete = async () => {
     if (!user) return;
+
+    if (!avatarUri) {
+      Alert.alert('Zdjęcie wymagane', 'Dodaj zdjęcie profilowe, aby kontynuować.');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -67,7 +92,16 @@ export default function OnboardingScreen() {
         return;
       }
 
-      const avatarPath = await uploadAvatar();
+      let avatarPath: string | null;
+      try {
+        avatarPath = await uploadAvatar();
+      } catch (e) {
+        const message =
+          e instanceof Error ? e.message : 'Nie udało się wysłać zdjęcia na serwer.';
+        setAvatarFeedback({ type: 'error', message });
+        Alert.alert('Błąd zdjęcia', message);
+        return;
+      }
 
       const { error } = await supabase
         .from('profiles')
@@ -96,14 +130,45 @@ export default function OnboardingScreen() {
       </Text>
 
       <View className="items-center mb-6">
-        {avatarUri ? (
-          <Image source={{ uri: avatarUri }} className="w-32 h-32 rounded-full mb-4" />
+        {pickingImage ? (
+          <View className="w-32 h-32 rounded-full bg-night-700 items-center justify-center mb-4">
+            <ActivityIndicator size="large" color="#f5b84a" />
+          </View>
+        ) : avatarUri ? (
+          <Image
+            source={{ uri: avatarUri }}
+            className="w-32 h-32 rounded-full mb-4"
+            onLoad={() =>
+              setAvatarFeedback({ type: 'success', message: 'Zdjęcie dodane — podgląd poniżej.' })
+            }
+            onError={() =>
+              setAvatarFeedback({
+                type: 'error',
+                message: 'Zdjęcie zostało wybrane, ale nie udało się go wyświetlić. Spróbuj ponownie.',
+              })
+            }
+          />
         ) : (
           <View className="w-32 h-32 rounded-full bg-night-700 items-center justify-center mb-4">
             <Text className="text-5xl">🍺</Text>
           </View>
         )}
-        <Button title="Wybierz zdjęcie" onPress={pickImage} variant="secondary" />
+        <Button
+          title={pickingImage ? 'Przetwarzanie…' : 'Wybierz zdjęcie'}
+          onPress={pickImage}
+          variant="secondary"
+          loading={pickingImage}
+          disabled={pickingImage}
+        />
+        {avatarFeedback ? (
+          <Text
+            className={`text-center mt-3 px-2 ${
+              avatarFeedback.type === 'success' ? 'text-beer-400' : 'text-red-400'
+            }`}
+          >
+            {avatarFeedback.message}
+          </Text>
+        ) : null}
       </View>
 
       <Input
