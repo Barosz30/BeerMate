@@ -74,7 +74,6 @@ export function DateInput({ label, value, onChange, error, placeholder = 'DD-MM-
           value={pickerDate}
           mode="date"
           display="calendar"
-          locale="pl-PL"
           minimumDate={getMinBirthDate()}
           maximumDate={getMaxBirthDate()}
           onChange={handleChange}

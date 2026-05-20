@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Alert } from 'react-native';
 
 import { supabase } from '@/src/lib/supabase';
+import { normalizeAvatarStoragePath } from '@/src/lib/utils';
 
 function base64ToArrayBuffer(base64: string): ArrayBuffer {
   const binary = atob(base64);
@@ -85,20 +86,34 @@ export async function pickAvatarImage(): Promise<string | null> {
   return cropToSquare(asset.uri, asset.width, asset.height);
 }
 
+async function removeStaleAvatars(userId: string, keepPath: string): Promise<void> {
+  const { data, error } = await supabase.storage.from('avatars').list(userId);
+  if (error || !data?.length) return;
+
+  const paths = data
+    .map((file) => `${userId}/${file.name}`)
+    .filter((path) => path !== keepPath);
+
+  if (paths.length > 0) {
+    await supabase.storage.from('avatars').remove(paths);
+  }
+}
+
 export async function uploadAvatarImage(userId: string, localUri: string): Promise<string> {
   try {
-    const path = `${userId}/avatar.jpg`;
+    const path = `${userId}/avatar-${Date.now()}.jpg`;
     const fileData = await readImageBytes(localUri);
 
     const { error } = await supabase.storage.from('avatars').upload(path, fileData, {
-      upsert: true,
       contentType: 'image/jpeg',
+      upsert: false,
     });
 
     if (error) {
       throw error;
     }
 
+    void removeStaleAvatars(userId, path);
     return path;
   } catch (e) {
     throw new Error(
@@ -107,6 +122,39 @@ export async function uploadAvatarImage(userId: string, localUri: string): Promi
   }
 }
 
+export async function persistAvatarPath(userId: string, path: string): Promise<void> {
+  const { error } = await supabase.from('profiles').update({ avatar_path: path }).eq('id', userId);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+}
+
 export function isRemoteAvatarUri(uri: string | null | undefined): boolean {
   return !!uri && (uri.startsWith('http://') || uri.startsWith('https://'));
+}
+
+export function getAvatarPreviewStyle(size: number) {
+  return {
+    width: size,
+    height: size,
+    borderRadius: size / 2,
+    overflow: 'hidden' as const,
+  };
+}
+
+export async function getSignedAvatarUrl(
+  avatarPath: string,
+  cacheBuster?: string | number | null
+): Promise<string | null> {
+  const normalized = normalizeAvatarStoragePath(avatarPath);
+  const { data, error } = await supabase.storage
+    .from('avatars')
+    .createSignedUrl(normalized, 60 * 60);
+
+  if (error || !data?.signedUrl) return null;
+
+  if (!cacheBuster) return data.signedUrl;
+  const separator = data.signedUrl.includes('?') ? '&' : '?';
+  return `${data.signedUrl}${separator}v=${encodeURIComponent(String(cacheBuster))}`;
 }

@@ -8,6 +8,7 @@ import { Input } from '@/src/components/ui/Input';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { requestAndUpdateLocation } from '@/src/hooks/useLocation';
 import {
+  getAvatarPreviewStyle,
   isRemoteAvatarUri,
   pickAvatarImage,
   uploadAvatarImage,
@@ -18,14 +19,16 @@ import { supabase } from '@/src/lib/supabase';
 export default function OnboardingScreen() {
   const { user, profile, refreshProfile } = useAuth();
   const [bio, setBio] = useState(profile?.bio ?? '');
-  const [avatarUri, setAvatarUri] = useState<string | null>(getAvatarUrl(profile?.avatar_path));
+  const [avatarUri, setAvatarUri] = useState<string | null>(
+    getAvatarUrl(profile?.avatar_path, profile?.updated_at)
+  );
   const [loading, setLoading] = useState(false);
   const [pickingImage, setPickingImage] = useState(false);
   const [avatarFeedback, setAvatarFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
   } | null>(
-    getAvatarUrl(profile?.avatar_path)
+    getAvatarUrl(profile?.avatar_path, profile?.updated_at)
       ? { type: 'success', message: 'Zdjęcie profilowe jest ustawione.' }
       : null
   );
@@ -137,7 +140,10 @@ export default function OnboardingScreen() {
         ) : avatarUri ? (
           <Image
             source={{ uri: avatarUri }}
-            className="w-32 h-32 rounded-full mb-4"
+            style={getAvatarPreviewStyle(128)}
+            className="mb-4"
+            contentFit="cover"
+            cachePolicy="none"
             onLoad={() =>
               setAvatarFeedback({ type: 'success', message: 'Zdjęcie dodane — podgląd poniżej.' })
             }

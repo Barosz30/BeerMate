@@ -1,6 +1,7 @@
+import { useFocusEffect } from '@react-navigation/native';
 import { Image } from 'expo-image';
-import { useState } from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, ScrollView, Text, View } from 'react-native';
 
 import { Button } from '@/src/components/ui/Button';
 import { Input } from '@/src/components/ui/Input';
@@ -8,9 +9,17 @@ import { ReviewList } from '@/src/components/ReviewList';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { requestAndUpdateLocation } from '@/src/hooks/useLocation';
 import { useReviews } from '@/src/hooks/useReviews';
-import { pickAvatarImage, uploadAvatarImage } from '@/src/lib/avatar';
+import {
+  getAvatarPreviewStyle,
+  getSignedAvatarUrl,
+  persistAvatarPath,
+  pickAvatarImage,
+  uploadAvatarImage,
+} from '@/src/lib/avatar';
 import { getAvatarUrl } from '@/src/lib/utils';
 import { supabase } from '@/src/lib/supabase';
+
+const AVATAR_SIZE = 112;
 
 export default function ProfileScreen() {
   const { user, profile, refreshProfile, signOut } = useAuth();
@@ -18,8 +27,36 @@ export default function ProfileScreen() {
   const [bio, setBio] = useState(profile?.bio ?? '');
   const [radius, setRadius] = useState(String(profile?.search_radius_km ?? 10));
   const [saving, setSaving] = useState(false);
+  const [localAvatarUri, setLocalAvatarUri] = useState<string | null>(null);
+  const [changingAvatar, setChangingAvatar] = useState(false);
+  const [resolvedAvatarUri, setResolvedAvatarUri] = useState<string | null>(null);
+  const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
 
-  const avatarUrl = getAvatarUrl(profile?.avatar_path);
+  const remoteAvatarUrl = getAvatarUrl(profile?.avatar_path, profile?.updated_at);
+  const avatarUrl = localAvatarUri ?? resolvedAvatarUri ?? remoteAvatarUrl;
+
+  useEffect(() => {
+    setResolvedAvatarUri(remoteAvatarUrl);
+    setAvatarLoadFailed(false);
+  }, [remoteAvatarUrl]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshProfile();
+    }, [refreshProfile])
+  );
+
+  const handleAvatarError = async () => {
+    if (!profile?.avatar_path || localAvatarUri) return;
+
+    const signed = await getSignedAvatarUrl(profile.avatar_path, profile.updated_at);
+    if (signed && signed !== resolvedAvatarUri) {
+      setResolvedAvatarUri(signed);
+      return;
+    }
+
+    setAvatarLoadFailed(true);
+  };
 
   const saveProfile = async () => {
     if (!user) return;
@@ -62,27 +99,61 @@ export default function ProfileScreen() {
     const uri = await pickAvatarImage();
     if (!uri) return;
 
+    setLocalAvatarUri(uri);
+    setChangingAvatar(true);
+
     try {
       const path = await uploadAvatarImage(user.id, uri);
-      await supabase.from('profiles').update({ avatar_path: path }).eq('id', user.id);
+      await persistAvatarPath(user.id, path);
       await refreshProfile();
+      setLocalAvatarUri(null);
+      Alert.alert('Zapisano', 'Zdjęcie profilowe zostało zaktualizowane.');
     } catch (e) {
+      setLocalAvatarUri(null);
       Alert.alert('Błąd', e instanceof Error ? e.message : 'Nie udało się zmienić zdjęcia.');
+    } finally {
+      setChangingAvatar(false);
     }
   };
 
   return (
     <ScrollView className="flex-1 bg-night-900 px-6 py-6">
       <View className="items-center mb-6">
-        {avatarUrl ? (
-          <Image source={{ uri: avatarUrl }} className="w-28 h-28 rounded-full mb-3" />
+        {changingAvatar ? (
+          <View
+            style={getAvatarPreviewStyle(AVATAR_SIZE)}
+            className="bg-night-700 items-center justify-center mb-3"
+          >
+            <ActivityIndicator size="large" color="#f5b84a" />
+          </View>
+        ) : avatarUrl && !avatarLoadFailed ? (
+          <Image
+            key={avatarUrl}
+            source={{ uri: avatarUrl }}
+            style={getAvatarPreviewStyle(AVATAR_SIZE)}
+            className="mb-3"
+            contentFit="cover"
+            recyclingKey={avatarUrl}
+            onError={() => {
+              void handleAvatarError();
+            }}
+          />
         ) : (
-          <View className="w-28 h-28 rounded-full bg-night-700 items-center justify-center mb-3">
+          <View
+            style={getAvatarPreviewStyle(AVATAR_SIZE)}
+            className="bg-night-700 items-center justify-center mb-3"
+          >
             <Text className="text-5xl">🍺</Text>
           </View>
         )}
         <Text className="text-2xl font-bold text-beer-50">{profile?.display_name}</Text>
-        <Button title="Zmień zdjęcie" onPress={changeAvatar} variant="ghost" />
+        <Button
+          title="Zmień zdjęcie"
+          onPress={changeAvatar}
+          variant="ghost"
+          loading={changingAvatar}
+          disabled={changingAvatar}
+        />
       </View>
 
       <Input label="Bio" value={bio} onChangeText={setBio} multiline />

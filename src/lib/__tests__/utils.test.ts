@@ -3,9 +3,11 @@ import {
   calculateAge,
   formatDateISO,
   formatDatePolish,
+  getAvatarUrl,
   getSignUpAlert,
   isAdult,
   isSignUpEmailTaken,
+  normalizeAvatarStoragePath,
   parseISODate,
 } from '@/src/lib/utils';
 import {
@@ -71,6 +73,43 @@ describe('isSignUpPendingEmailConfirmation', () => {
         session: { access_token: 'x' },
       })
     ).toBe(false);
+  });
+});
+
+describe('getAvatarUrl', () => {
+  const originalUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+
+  beforeAll(() => {
+    process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://test.supabase.co';
+  });
+
+  afterAll(() => {
+    process.env.EXPO_PUBLIC_SUPABASE_URL = originalUrl;
+  });
+
+  it('returns null for empty path', () => {
+    expect(getAvatarUrl(null)).toBeNull();
+    expect(getAvatarUrl('')).toBeNull();
+    expect(getAvatarUrl('   ')).toBeNull();
+  });
+
+  it('normalizes bucket prefix and encodes path segments', () => {
+    const url = getAvatarUrl('avatars/user-id/avatar 1.jpg');
+    expect(url).toBe(
+      'https://test.supabase.co/storage/v1/object/public/avatars/user-id/avatar%201.jpg'
+    );
+  });
+
+  it('appends cache buster', () => {
+    const url = getAvatarUrl('user-id/avatar.jpg', '2025-05-19T12:00:00Z');
+    expect(url).toContain('?v=2025-05-19T12%3A00%3A00Z');
+  });
+});
+
+describe('normalizeAvatarStoragePath', () => {
+  it('strips avatars prefix and leading slash', () => {
+    expect(normalizeAvatarStoragePath('avatars/u/a.jpg')).toBe('u/a.jpg');
+    expect(normalizeAvatarStoragePath('/u/a.jpg')).toBe('u/a.jpg');
   });
 });
 

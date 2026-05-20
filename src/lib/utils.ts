@@ -158,12 +158,34 @@ export function formatDistance(meters: number): string {
   return `~${Math.round(km)} km`;
 }
 
-export function getAvatarUrl(avatarPath: string | null | undefined): string | null {
-  if (!avatarPath) return null;
-  if (avatarPath.startsWith('http')) return avatarPath;
+function appendAvatarCacheBuster(url: string, cacheBuster?: string | number | null): string {
+  if (!cacheBuster) return url;
+  const separator = url.includes('?') ? '&' : '?';
+  return `${url}${separator}v=${encodeURIComponent(String(cacheBuster))}`;
+}
+
+/** Strips bucket prefix / leading slash so storage paths always match upload format. */
+export function normalizeAvatarStoragePath(path: string): string {
+  return path.replace(/^avatars\//, '').replace(/^\//, '');
+}
+
+export function getAvatarUrl(
+  avatarPath: string | null | undefined,
+  cacheBuster?: string | number | null
+): string | null {
+  if (!avatarPath?.trim()) return null;
+  if (avatarPath.startsWith('http')) {
+    return appendAvatarCacheBuster(avatarPath, cacheBuster);
+  }
   const base = process.env.EXPO_PUBLIC_SUPABASE_URL;
   if (!base) return null;
-  return `${base}/storage/v1/object/public/avatars/${avatarPath}`;
+  const normalized = normalizeAvatarStoragePath(avatarPath);
+  const encodedPath = normalized
+    .split('/')
+    .map((segment) => encodeURIComponent(segment))
+    .join('/');
+  const url = `${base}/storage/v1/object/public/avatars/${encodedPath}`;
+  return appendAvatarCacheBuster(url, cacheBuster);
 }
 
 export function isAdult(birthDate: string): boolean {
